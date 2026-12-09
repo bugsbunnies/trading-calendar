@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Trading Calendar</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script>
+      try {
+        const savedTheme = localStorage.getItem("tc-template-theme");
+        if (savedTheme === "light" || savedTheme === "dark") {
+          document.documentElement.dataset.theme = savedTheme;
+        }
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <div class="app">
+      <div class="theme-bar">
+        <div class="theme-toggle" role="group" aria-label="Color theme">
+          <button type="button" data-theme-choice="light" aria-pressed="false">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3" /><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1" /></svg>
+            Light
+          </button>
+          <button type="button" data-theme-choice="dark" aria-pressed="false">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A5.5 5.5 0 0 1 6.5 2.5a5.5 5.5 0 1 0 7 7z" /></svg>
+            Dark
+          </button>
+        </div>
+      </div>
+      <header class="topbar">
+        <div class="brand">
+          <p class="eyebrow">Trading journal</p>
+          <h1>Trading Calendar</h1>
+        </div>
+        <div class="month-nav">
+          <div class="month-controls">
+            <button id="prevMonth" class="icon-btn" aria-label="Previous month">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+            </button>
+            <h2 id="monthLabel"></h2>
+            <button id="nextMonth" class="icon-btn" aria-label="Next month">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+            </button>
+          </div>
+          <div class="month-jump">
+            <input id="monthPicker" type="month" aria-label="Jump to month" />
+            <button type="button" id="goTodayBtn" class="ghost">Today</button>
+          </div>
+        </div>
+      </header>
+
+      <section class="kpi-row" aria-label="Net profit and loss summary">
+        <div class="kpi">
+          <p class="kpi-label">This year</p>
+          <p id="yearTotalValue" class="kpi-value">$0.00</p>
+          <p id="yearSummaryMeta" class="kpi-meta"></p>
+        </div>
+        <div class="kpi kpi-featured">
+          <p class="kpi-label">This month</p>
+          <p id="monthTotalValue" class="kpi-value">$0.00</p>
+          <p id="monthSummaryMeta" class="kpi-meta"></p>
+        </div>
+        <div class="kpi">
+          <p class="kpi-label">Selected week</p>
+          <p id="weekTotalValue" class="kpi-value">$0.00</p>
+          <p id="weekSummaryMeta" class="kpi-meta"></p>
+        </div>
+      </section>
+
+      <main class="layout">
+        <div class="calendar-column">
+          <section class="panel calendar-panel">
+            <div class="weekday-row">
+              <span>Sun</span>
+              <span>Mon</span>
+              <span>Tue</span>
+              <span>Wed</span>
+              <span>Thu</span>
+              <span>Fri</span>
+              <span>Sat</span>            </div>
+            <div id="calendarGrid" class="calendar-grid"></div>
+          </section>
+
+          <section class="panel trend-panel">
+            <div class="panel-head">
+              <div>
+                <h3>Monthly trend</h3>
+                <p id="trendHint" class="section-hint">Net P/L by month</p>
+              </div>
+              <div class="trend-controls">
+                <button type="button" id="prevTrend" class="icon-btn small" aria-label="Show earlier months">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+                </button>
+                <span id="trendRangeLabel" class="trend-range-label"></span>
+                <button type="button" id="nextTrend" class="icon-btn small" aria-label="Show later months">
+                  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+                </button>
+              </div>
+            </div>
+            <div class="trend-chart-wrap">
+              <div id="trendTooltip" class="trend-tooltip" hidden></div>
+              <div id="trendChart" class="trend-chart" role="img" aria-label="Monthly net profit and loss trend"></div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="sidebar-column">
+          <section class="panel entry-panel">
+            <p class="eyebrow">Day entry</p>
+            <h3 id="selectedDateLabel">Select a day</h3>
+            <form id="entryForm">
+              <label>
+                Total amount
+                <div class="input-prefix">
+                  <span aria-hidden="true">$</span>
+                  <input id="totalAmount" type="number" step="0.01" placeholder="0.00" />
+                </div>
+              </label>
+
+              <div class="field-pair">
+                <label>
+                  Day result
+                  <select id="profitLoss">
+                    <option value="">Select</option>
+                    <option value="profit">Profit</option>
+                    <option value="loss">Loss</option>
+                  </select>
+                </label>
+
+                <label>
+                  Trades
+                  <select id="tradeCount">
+                    <option value="">Select</option>
+                    <option value="none">No trades</option>
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8</option>
+                    <option value="9">9</option>
+                    <option value="10">10</option>
+                  </select>
+                </label>
+              </div>
+
+              <label>
+                Comment
+                <textarea id="comment" rows="4" placeholder="How did the day go?"></textarea>
+              </label>
+
+              <div class="form-actions">
+                <button type="submit" class="primary">Save entry</button>
+                <button type="button" id="clearEntry" class="ghost">Clear day</button>
+              </div>
+              <p id="entryStatus" class="panel-status" aria-live="polite"></p>
+            </form>
+          </section>
+
+          <section class="panel notes-panel">
+            <h3>Notes</h3>
+            <form id="notesForm">
+              <textarea id="generalNotes" rows="7" placeholder="Rules, setups, reminders…" aria-label="General notes"></textarea>
+              <div class="notes-actions">
+                <button type="submit" class="ghost">Save note</button>
+                <span id="notesStatus" class="notes-status" aria-live="polite"></span>
+              </div>
+            </form>
+          </section>
+
+          <section class="panel data-panel">
+            <h3>Data</h3>
+            <label for="exportFormat">Export</label>
+            <div class="inline-row">
+              <select id="exportFormat">
+                <option value="">Choose format</option>
+                <option value="json">JSON (backup)</option>
+                <option value="csv">CSV</option>
+                <option value="tsv">TSV</option>
+              </select>
+              <button type="button" id="exportBtn" class="ghost" disabled>Export</button>
+            </div>
+
+            <label for="importFile" class="import-label">Import backup</label>
+            <input id="importFile" type="file" accept=".json,application/json" hidden />
+            <button type="button" id="importBtn" class="ghost full">Choose JSON file</button>
+            <p id="importStatus" class="panel-status" aria-live="polite"></p>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <div id="confirmModal" class="modal" hidden>
+      <div class="modal-backdrop" data-close-modal></div>
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+        <h3 id="confirmModalTitle">Clear this day?</h3>
+        <p class="section-hint modal-copy">This permanently removes the entry for the selected date.</p>
+        <div class="modal-actions">
+          <button type="button" id="confirmCancelBtn" class="ghost">Cancel</button>
+          <button type="button" id="confirmClearBtn" class="danger">Clear day</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
