@@ -18,7 +18,7 @@ No accounts, no server, no build step: just open `index.html`.
 
 1. Click **Code → Download ZIP** (or clone the repo).
 2. Unzip it and open `index.html` in your browser.
-3. Click a day, fill in the entry and press **Save entry**.
+3. Click a day, fill in the entry and press **Save**.
 
 You can also host it for free with GitHub Pages: fork the repo, then turn on Pages under **Settings → Pages** (deploy from the `main` branch).
 
