@@ -603,6 +603,7 @@ function clearSelectedEntry() {
   if (!selectedDateKey) return;
   delete entries[selectedDateKey];
   saveEntries();
+  formDirty = false;
   closeConfirmModal();
   selectDate(selectedDateKey);
 }
@@ -771,12 +772,78 @@ function renderCalendar() {
     dayCell.setAttribute("aria-label", `${formatSelectedDate(dateKey)}: ${ariaDetail}`);
     dayCell.appendChild(top);
     dayCell.appendChild(data);
-    dayCell.addEventListener("click", () => selectDate(dateKey));
+    dayCell.addEventListener("click", () => {
+      if (dateKey !== selectedDateKey) selectDate(dateKey);
+    });
     calendarGrid.appendChild(dayCell);
   }
 }
 
+// True when the entry form has edits that haven't been saved yet.
+let formDirty = false;
+
+function readEntryForm() {
+  let amount = parseOptionalNumber(totalAmountInput.value);
+  let result = profitLossInput.value || null;
+
+  // The amount's sign and the Day result always agree: store the size of the
+  // amount, and let a minus sign (or the Loss choice) mark the day as a loss.
+  if (amount !== null && Number.isFinite(amount)) {
+    if (amount < 0) result = "loss";
+    else if (amount > 0 && !result) result = "profit";
+    amount = Math.abs(amount);
+  }
+
+  return {
+    totalAmount: amount,
+    profitLoss: result,
+    tradeCount: parseTradeCount(tradeCountInput.value),
+    comment: commentInput.value.trim(),
+  };
+}
+
+function isEmptyEntry(entry) {
+  return (
+    entry.totalAmount === null &&
+    !entry.profitLoss &&
+    (entry.tradeCount === null || entry.tradeCount === "") &&
+    !entry.comment
+  );
+}
+
+function showEntryStatus(message) {
+  const entryStatus = document.getElementById("entryStatus");
+  if (!entryStatus) return;
+  entryStatus.textContent = message;
+  setTimeout(() => {
+    if (entryStatus.textContent === message) entryStatus.textContent = "";
+  }, 2000);
+}
+
+function saveCurrentEntry() {
+  if (!selectedDateKey) return false;
+  const entry = readEntryForm();
+  // Don't create a record for a day the user left completely blank.
+  if (isEmptyEntry(entry) && !entries[selectedDateKey]) {
+    formDirty = false;
+    return false;
+  }
+  entries[selectedDateKey] = entry;
+  saveEntries();
+  formDirty = false;
+  return true;
+}
+
 function selectDate(dateKey) {
+  // Switching to another day saves what was typed instead of throwing it away.
+  if (formDirty && selectedDateKey && dateKey !== selectedDateKey) {
+    const previousLabel = formatSelectedDate(selectedDateKey);
+    if (saveCurrentEntry()) {
+      setTimeout(() => showEntryStatus(`Saved changes to ${previousLabel}`), 0);
+    }
+  }
+  formDirty = false;
+  resultSetBySign = false;
   selectedDateKey = dateKey;
   selectedDateLabel.textContent = formatSelectedDate(dateKey);
 
@@ -802,22 +869,52 @@ entryForm.addEventListener("submit", (event) => {
     return;
   }
 
-  entries[selectedDateKey] = {
-    totalAmount: parseOptionalNumber(totalAmountInput.value),
-    profitLoss: profitLossInput.value || null,
-    tradeCount: parseTradeCount(tradeCountInput.value),
-    comment: commentInput.value.trim(),
-  };
+  saveCurrentEntry();
+  // Show the cleaned-up values (e.g. "-200" becomes 200 with Loss selected).
+  selectDate(selectedDateKey);
+  showEntryStatus("Saved");
+});
 
-  saveEntries();
-  renderCalendar();
+[totalAmountInput, profitLossInput, tradeCountInput, commentInput].forEach((field) => {
+  field.addEventListener("input", () => {
+    formDirty = true;
+  });
+  field.addEventListener("change", () => {
+    formDirty = true;
+  });
+});
 
-  const entryStatus = document.getElementById("entryStatus");
-  if (entryStatus) {
-    entryStatus.textContent = "Saved";
-    setTimeout(() => {
-      if (entryStatus.textContent === "Saved") entryStatus.textContent = "";
-    }, 2000);
+// --- 2. Keep the amount's sign and the Day result in sync while typing ---
+// True when Day result was filled in by the amount's sign rather than picked by hand.
+let resultSetBySign = false;
+
+totalAmountInput.addEventListener("input", () => {
+  const amount = Number(totalAmountInput.value);
+  if (totalAmountInput.value.trim().startsWith("-") || amount < 0) {
+    profitLossInput.value = "loss";
+    resultSetBySign = true;
+  } else if (amount > 0 && (!profitLossInput.value || resultSetBySign)) {
+    // Removing the minus sign flips an automatic Loss back to Profit.
+    // A Loss picked by hand stays, since losses are stored as positive amounts.
+    profitLossInput.value = "profit";
+    resultSetBySign = true;
+  }
+  updateResultFieldStyling();
+});
+
+profitLossInput.addEventListener("change", () => {
+  resultSetBySign = false;
+  // Picking Profit removes a leftover minus sign so the two can't disagree.
+  const amount = Number(totalAmountInput.value);
+  if (profitLossInput.value === "profit" && amount < 0) {
+    totalAmountInput.value = String(Math.abs(amount));
+  }
+});
+
+window.addEventListener("beforeunload", (event) => {
+  if (formDirty) {
+    event.preventDefault();
+    event.returnValue = "";
   }
 });
 

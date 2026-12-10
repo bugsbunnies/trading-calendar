@@ -9,7 +9,7 @@ No accounts, no server, no build step: just open `index.html`.
 - **Monthly calendar:** profit days in green, loss days in red, with the day's net amount and trade count.
 - **Summary cards:** net P/L, win rate and days traded for the year, month and selected week.
 - **Monthly trend chart:** six months per view, with profits above zero and losses below.
-- **Day entries:** amount, result (profit/loss), number of trades and a comment.
+- **Day entries:** amount, result (profit/loss), number of trades and a comment. Type a minus amount to mark a loss, and your changes save automatically when you switch to another day.
 - **General notes:** a scratchpad for rules, setups and reminders.
 - **Light and dark mode:** follows your system setting until you pick one.
 - **Export and import:** back up to JSON, or export to CSV/TSV for spreadsheets.
