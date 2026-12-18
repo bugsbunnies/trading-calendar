@@ -27,6 +27,9 @@ const importStatus = document.getElementById("importStatus");
 const confirmModal = document.getElementById("confirmModal");
 const confirmCancelBtn = document.getElementById("confirmCancelBtn");
 const confirmClearBtn = document.getElementById("confirmClearBtn");
+const confirmModalTitle = document.getElementById("confirmModalTitle");
+const confirmModalCopy = document.getElementById("confirmModalCopy");
+const appRoot = document.querySelector(".app");
 const notesForm = document.getElementById("notesForm");
 const generalNotesInput = document.getElementById("generalNotes");
 const notesStatus = document.getElementById("notesStatus");
@@ -51,6 +54,11 @@ loadGeneralNotes();
 function loadGeneralNotes() {
   if (!generalNotesInput) return;
   generalNotesInput.value = localStorage.getItem(GENERAL_NOTES_KEY) || "";
+}
+
+function hasUnsavedNotes() {
+  if (!generalNotesInput) return false;
+  return generalNotesInput.value !== (localStorage.getItem(GENERAL_NOTES_KEY) || "");
 }
 
 function saveGeneralNotes() {
@@ -265,6 +273,7 @@ function updateTrendNavControls(series) {
 
 function renderTrendChart() {
   if (!trendChart) return;
+  if (trendTooltip) trendTooltip.hidden = true;
 
   const series = getMonthlyTrendSeries();
   if (series.length === 0) {
@@ -340,7 +349,7 @@ function renderTrendChart() {
       const y = Math.min(valueY, zeroY);
       const barHeight = Math.max(Math.abs(zeroY - valueY), 2);
       const isCurrent = item.monthKey === currentMonthKey;
-      return `<rect class="trend-bar ${item.total >= 0 ? "trend-bar-profit" : "trend-bar-loss"}${isCurrent ? " is-current" : ""}" data-label="${item.label}" data-total="${item.total}" x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="4" />`;
+      return `<rect class="trend-bar ${item.total >= 0 ? "trend-bar-profit" : "trend-bar-loss"}${isCurrent ? " is-current" : ""}" tabindex="0" role="img" aria-label="${item.label}: ${describeNetAmount(item.total)}" data-label="${item.label}" data-total="${item.total}" x="${x}" y="${y}" width="${barWidth}" height="${barHeight}" rx="4" />`;
     })
     .join("");
 
@@ -359,10 +368,9 @@ function renderTrendChart() {
 
   trendChart.innerHTML = `
     <svg viewBox="0 0 ${width} ${height}" class="trend-svg" preserveAspectRatio="none">
-      ${gridLines}
-      ${yLabels}
+      <g aria-hidden="true">${gridLines}${yLabels}</g>
       ${bars}
-      ${labels}
+      <g aria-hidden="true">${labels}</g>
     </svg>
   `;
 
@@ -507,10 +515,12 @@ function syncMonthPicker() {
   monthPicker.value = `${year}-${month}`;
 }
 
-function showImportStatus(message) {
+function showImportStatus(message, isError = false) {
   if (!importStatus) return;
   importStatus.textContent = message;
-  if (message) {
+  importStatus.classList.toggle("is-error", isError);
+  // Errors stay visible until the next import attempt.
+  if (message && !isError) {
     setTimeout(() => {
       if (importStatus.textContent === message) {
         importStatus.textContent = "";
@@ -550,10 +560,10 @@ function normalizeImportedEntries(raw) {
   if (Array.isArray(raw.entries)) {
     const mapped = {};
     raw.entries.forEach((row) => {
-      if (!row || !row.date) return;
+      if (!row || !/^\d{4}-\d{2}-\d{2}$/.test(row.date)) return;
       mapped[row.date] = entryFromImportRow(row);
     });
-    return mapped;
+    return Object.keys(mapped).length > 0 ? mapped : null;
   }
 
   const mapped = {};
@@ -569,13 +579,47 @@ function normalizeImportedEntries(raw) {
   return Object.keys(mapped).length > 0 ? mapped : null;
 }
 
+function entriesMatch(a, b) {
+  const comparable = (entry) =>
+    JSON.stringify([
+      entry.totalAmount === "" || entry.totalAmount == null ? null : Number(entry.totalAmount),
+      normalizeResult(entry.profitLoss),
+      formatTradeCountForExport(entry.tradeCount),
+      entry.comment || "",
+    ]);
+  return comparable(a) === comparable(b);
+}
+
 function importEntriesFromJson(raw) {
   const imported = normalizeImportedEntries(raw);
   if (!imported) {
-    showImportStatus("Invalid backup file.");
+    showImportStatus("No entries found. Choose a JSON backup exported from this page.", true);
     return;
   }
 
+  // Keep what was typed for the open day, so the import can't silently drop it.
+  if (formDirty && saveCurrentEntry()) renderCalendar();
+
+  const replacedCount = Object.keys(imported).filter(
+    (dateKey) => entries[dateKey] && !entriesMatch(entries[dateKey], imported[dateKey])
+  ).length;
+  if (replacedCount === 0) {
+    applyImportedEntries(imported);
+    return;
+  }
+
+  const days = replacedCount === 1 ? "1 day" : `${replacedCount} days`;
+  openConfirmModal({
+    title: `Replace ${days}?`,
+    copy: `This backup has different entries for ${days} already in your calendar. Importing replaces them and can’t be undone.`,
+    confirmLabel: `Replace ${days}`,
+    onConfirm: () => applyImportedEntries(imported),
+    onCancel: () => showImportStatus("Import canceled."),
+    returnFocusTo: importBtn,
+  });
+}
+
+function applyImportedEntries(imported) {
   entries = {
     ...entries,
     ...imported,
@@ -589,14 +633,36 @@ function importEntriesFromJson(raw) {
   }
 }
 
-function openConfirmModal() {
+let confirmRequest = null;
+
+function openConfirmModal(request) {
   if (!confirmModal) return;
+  confirmRequest = request;
+  confirmModalTitle.textContent = request.title;
+  confirmModalCopy.textContent = request.copy;
+  confirmClearBtn.textContent = request.confirmLabel;
   confirmModal.hidden = false;
+  // Keep keyboard and screen reader users inside the dialog.
+  appRoot.inert = true;
+  confirmCancelBtn.focus();
 }
 
 function closeConfirmModal() {
-  if (!confirmModal) return;
+  if (!confirmModal || confirmModal.hidden) return null;
+  const request = confirmRequest;
+  confirmRequest = null;
   confirmModal.hidden = true;
+  appRoot.inert = false;
+  request?.returnFocusTo?.focus();
+  return request;
+}
+
+function cancelConfirmModal() {
+  closeConfirmModal()?.onCancel?.();
+}
+
+function acceptConfirmModal() {
+  closeConfirmModal()?.onConfirm?.();
 }
 
 function clearSelectedEntry() {
@@ -604,12 +670,19 @@ function clearSelectedEntry() {
   delete entries[selectedDateKey];
   saveEntries();
   formDirty = false;
-  closeConfirmModal();
   selectDate(selectedDateKey);
 }
 
 function formatNetAmount(value) {
   return formatDollarAmount(value, 2);
+}
+
+// Spells out profit or loss, since screen readers often skip plus and minus signs.
+function describeNetAmount(value) {
+  const amount = formatNetAmount(Math.abs(value));
+  if (value > 0) return `${amount} profit`;
+  if (value < 0) return `${amount} loss`;
+  return amount;
 }
 
 function applySummaryValue(element, total) {
@@ -654,17 +727,31 @@ function attachTrendBarHover() {
 
   const bars = trendChart.querySelectorAll(".trend-bar");
   bars.forEach((bar) => {
-    bar.addEventListener("mouseenter", (event) => {
+    const showTooltip = (clientX, clientY) => {
       const label = bar.dataset.label || "";
       const total = Number(bar.dataset.total);
       trendTooltip.textContent = `${label}: ${formatNetAmount(total)}`;
       trendTooltip.hidden = false;
-      positionTrendTooltip(event);
+      positionTrendTooltip(clientX, clientY);
+    };
+
+    bar.addEventListener("mouseenter", (event) => {
+      showTooltip(event.clientX, event.clientY);
       bar.classList.add("is-hovered");
     });
 
+    // Keyboard and touch users get the same value when a bar is focused.
+    bar.addEventListener("focus", () => {
+      const box = bar.getBoundingClientRect();
+      showTooltip(box.left + box.width / 2, box.top);
+    });
+
+    bar.addEventListener("blur", () => {
+      trendTooltip.hidden = true;
+    });
+
     bar.addEventListener("mousemove", (event) => {
-      positionTrendTooltip(event);
+      positionTrendTooltip(event.clientX, event.clientY);
     });
 
     bar.addEventListener("mouseleave", () => {
@@ -674,21 +761,25 @@ function attachTrendBarHover() {
   });
 }
 
-function positionTrendTooltip(event) {
+function positionTrendTooltip(clientX, clientY) {
   if (!trendTooltip) return;
 
   const wrap = trendTooltip.parentElement;
   if (!wrap) return;
 
   const bounds = wrap.getBoundingClientRect();
-  const x = event.clientX - bounds.left;
-  const y = event.clientY - bounds.top;
+  const x = clientX - bounds.left;
+  const y = clientY - bounds.top;
 
   trendTooltip.style.left = `${Math.min(Math.max(x, 48), bounds.width - 48)}px`;
   trendTooltip.style.top = `${Math.max(y - 36, 8)}px`;
 }
 
 function renderCalendar() {
+  // Rebuilding the grid removes the focused day, so remember it and refocus it below.
+  const focusedDateKey = calendarGrid.contains(document.activeElement)
+    ? document.activeElement.dataset.dateKey
+    : null;
   calendarGrid.innerHTML = "";
   monthLabel.textContent = formatMonthYear(currentMonth);
   syncMonthPicker();
@@ -717,6 +808,7 @@ function renderCalendar() {
     const dayCell = document.createElement("button");
     dayCell.type = "button";
     dayCell.className = "day-cell";
+    dayCell.dataset.dateKey = dateKey;
     if (date.getDay() === 0 || date.getDay() === 6) dayCell.classList.add("weekend");
     if (dateKey === selectedDateKey) dayCell.classList.add("selected");
     if (dateKey === todayKey) dayCell.classList.add("today");
@@ -732,7 +824,7 @@ function renderCalendar() {
     const data = document.createElement("div");
     data.className = "day-data";
 
-    let ariaDetail = "no entry";
+    const ariaDetails = [];
     if (entry) {
       const net = getDayNetAmount(entry);
       const normalizedResult = normalizeResult(entry.profitLoss);
@@ -757,7 +849,9 @@ function renderCalendar() {
         const sign = net > 0 ? "+" : "";
         const amountClass = net > 0 ? "positive" : net < 0 ? "negative" : "";
         lines.push(`<div class="data-amount ${amountClass}">${sign}${formatDollarAmount(net, 2)}</div>`);
-        ariaDetail = `${sign}${formatDollarAmount(net, 2)}`;
+        ariaDetails.push(describeNetAmount(net));
+      } else if (normalizedResult) {
+        ariaDetails.push(resultLabel(normalizedResult).toLowerCase());
       }
       const tradeLabel = formatTradeCount(entry.tradeCount);
       if (tradeLabel) {
@@ -765,17 +859,20 @@ function renderCalendar() {
         const count = Number(entry.tradeCount);
         const text = isNone ? "No trades" : `${count} ${count === 1 ? "trade" : "trades"}`;
         lines.push(`<div class="${isNone ? "data-muted" : "data-trades"}">${text}</div>`);
+        ariaDetails.push(text.toLowerCase());
       }
+      if (entry.comment) ariaDetails.push("has comment");
       data.innerHTML = lines.join("");
     }
 
-    dayCell.setAttribute("aria-label", `${formatSelectedDate(dateKey)}: ${ariaDetail}`);
+    dayCell.setAttribute("aria-label", `${formatSelectedDate(dateKey)}: ${ariaDetails.join(", ") || "no entry"}`);
     dayCell.appendChild(top);
     dayCell.appendChild(data);
     dayCell.addEventListener("click", () => {
       if (dateKey !== selectedDateKey) selectDate(dateKey);
     });
     calendarGrid.appendChild(dayCell);
+    if (dateKey === focusedDateKey) dayCell.focus({ preventScroll: true });
   }
 }
 
@@ -811,13 +908,14 @@ function isEmptyEntry(entry) {
   );
 }
 
-function showEntryStatus(message) {
+function showEntryStatus(message, isError = false) {
   const entryStatus = document.getElementById("entryStatus");
   if (!entryStatus) return;
   entryStatus.textContent = message;
+  entryStatus.classList.toggle("is-error", isError);
   setTimeout(() => {
     if (entryStatus.textContent === message) entryStatus.textContent = "";
-  }, 2000);
+  }, isError ? 5000 : 2000);
 }
 
 function saveCurrentEntry() {
@@ -869,7 +967,10 @@ entryForm.addEventListener("submit", (event) => {
     return;
   }
 
-  saveCurrentEntry();
+  if (!saveCurrentEntry()) {
+    showEntryStatus("Nothing to save yet. Fill in at least one field.", true);
+    return;
+  }
   // Show the cleaned-up values (e.g. "-200" becomes 200 with Loss selected).
   selectDate(selectedDateKey);
   showEntryStatus("Saved");
@@ -912,7 +1013,7 @@ profitLossInput.addEventListener("change", () => {
 });
 
 window.addEventListener("beforeunload", (event) => {
-  if (formDirty) {
+  if (formDirty || hasUnsavedNotes()) {
     event.preventDefault();
     event.returnValue = "";
   }
@@ -922,7 +1023,13 @@ clearEntryBtn.addEventListener("click", () => {
   if (!selectedDateKey) {
     return;
   }
-  openConfirmModal();
+  openConfirmModal({
+    title: "Clear this day?",
+    copy: "This permanently removes the entry for the selected date.",
+    confirmLabel: "Clear day",
+    onConfirm: clearSelectedEntry,
+    returnFocusTo: clearEntryBtn,
+  });
 });
 
 prevMonthBtn.addEventListener("click", () => {
@@ -953,14 +1060,17 @@ if (goTodayBtn) {
 }
 
 if (confirmCancelBtn) {
-  confirmCancelBtn.addEventListener("click", closeConfirmModal);
+  confirmCancelBtn.addEventListener("click", cancelConfirmModal);
 }
 if (confirmClearBtn) {
-  confirmClearBtn.addEventListener("click", clearSelectedEntry);
+  confirmClearBtn.addEventListener("click", acceptConfirmModal);
 }
 if (confirmModal) {
   confirmModal.querySelectorAll("[data-close-modal]").forEach((el) => {
-    el.addEventListener("click", closeConfirmModal);
+    el.addEventListener("click", cancelConfirmModal);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !confirmModal.hidden) cancelConfirmModal();
   });
 }
 
@@ -1010,7 +1120,7 @@ if (importBtn && importFileInput) {
       const parsed = JSON.parse(text);
       importEntriesFromJson(parsed);
     } catch {
-      showImportStatus("Could not read backup file.");
+      showImportStatus("Couldn’t read that file. Choose a JSON backup exported from this page.", true);
     } finally {
       importFileInput.value = "";
     }

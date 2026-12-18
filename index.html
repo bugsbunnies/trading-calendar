@@ -99,8 +99,8 @@
               </div>
             </div>
             <div class="trend-chart-wrap">
-              <div id="trendTooltip" class="trend-tooltip" hidden></div>
-              <div id="trendChart" class="trend-chart" role="img" aria-label="Monthly net profit and loss trend"></div>
+              <div id="trendTooltip" class="trend-tooltip" aria-hidden="true" hidden></div>
+              <div id="trendChart" class="trend-chart" role="group" aria-label="Monthly net profit and loss trend"></div>
             </div>
           </section>
         </div>
@@ -195,9 +195,9 @@
 
     <div id="confirmModal" class="modal" hidden>
       <div class="modal-backdrop" data-close-modal></div>
-      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalCopy">
         <h3 id="confirmModalTitle">Clear this day?</h3>
-        <p class="section-hint modal-copy">This permanently removes the entry for the selected date.</p>
+        <p id="confirmModalCopy" class="section-hint modal-copy">This permanently removes the entry for the selected date.</p>
         <div class="modal-actions">
           <button type="button" id="confirmCancelBtn" class="ghost">Cancel</button>
           <button type="button" id="confirmClearBtn" class="danger">Clear day</button>
