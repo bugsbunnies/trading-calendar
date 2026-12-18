@@ -134,8 +134,9 @@ function parseTradeCount(value) {
 }
 
 function formatTradeCount(tradeCount) {
-  if (tradeCount === "none" || Number(tradeCount) === 0) return "No trades";
+  // Check blank first: Number(null) and Number("") are both 0.
   if (tradeCount === null || tradeCount === undefined || tradeCount === "") return "";
+  if (tradeCount === "none" || Number(tradeCount) === 0) return "No trades";
   return `Trades: ${tradeCount}`;
 }
 
@@ -378,8 +379,9 @@ function renderTrendChart() {
 }
 
 function formatTradeCountForExport(tradeCount) {
-  if (tradeCount === "none" || Number(tradeCount) === 0) return "No trades";
+  // Check blank first: Number(null) and Number("") are both 0.
   if (tradeCount === null || tradeCount === undefined || tradeCount === "") return "";
+  if (tradeCount === "none" || Number(tradeCount) === 0) return "No trades";
   return String(tradeCount);
 }
 
@@ -465,10 +467,10 @@ function exportAsJson() {
 
 function isTradingDay(entry) {
   if (!entry) return false;
-  if (entry.tradeCount === "none" || Number(entry.tradeCount) === 0) return false;
-  if (entry.tradeCount !== null && entry.tradeCount !== undefined && entry.tradeCount !== "") {
-    return true;
-  }
+  const hasTradeCount =
+    entry.tradeCount !== null && entry.tradeCount !== undefined && entry.tradeCount !== "";
+  if (hasTradeCount) return entry.tradeCount !== "none" && Number(entry.tradeCount) !== 0;
+  // Trades left blank: a logged result or amount still counts as a traded day.
   if (normalizeResult(entry.profitLoss)) return true;
   const amount = Number(entry.totalAmount);
   return Number.isFinite(amount) && amount !== 0;
